@@ -7,11 +7,12 @@
 //! Wayland uses wl-clipboard when it is installed (the same tool Handy uses for
 //! the clipboard there); everything else goes through arboard.
 
+mod transfer;
+
 use log::{debug, warn};
-use std::io::Read;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::utils::is_wayland;
 use arboard::{ClearExtLinux, Clipboard, GetExtLinux, LinuxClipboardKind, SetExtLinux};
@@ -45,70 +46,30 @@ fn which(tool: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// The current PRIMARY text, or `None` when it is empty, not text, or unreadable.
-pub fn read() -> Option<String> {
-    let text = if use_wl_clipboard() {
-        read_via_wl_paste()
-    } else {
+/// Snapshot PRIMARY before replacing it. A failed Wayland transfer leaves the
+/// selection untouched. An empty or unavailable text selection has no snapshot.
+pub fn read() -> Result<Option<String>, String> {
+    if use_wl_clipboard() {
+        let mut command = Command::new("wl-paste");
+        command.args(["--primary", "--no-newline", "--type", "text"]);
+        return transfer::read_text(command, READ_TIMEOUT)
+            .map_err(|e| format!("Failed to save the primary selection: {e}"));
+    }
+    Ok(
         with_arboard(|c| c.get().clipboard(LinuxClipboardKind::Primary).text())
             .map_err(|e| debug!("No primary selection to save: {e}"))
             .ok()
-    };
-    text.filter(|t| !t.is_empty())
-}
-
-fn read_via_wl_paste() -> Option<String> {
-    let mut child = Command::new("wl-paste")
-        .args(["--primary", "--no-newline", "--type", "text"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| warn!("Failed to run wl-paste: {e}"))
-        .ok()?;
-    let deadline = Instant::now() + READ_TIMEOUT;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                if !status.success() {
-                    // Exits non-zero when nothing is selected.
-                    return None;
-                }
-                let mut out = Vec::new();
-                child.stdout.take()?.read_to_end(&mut out).ok()?;
-                return String::from_utf8(out).ok();
-            }
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
-            _ => {
-                warn!("wl-paste --primary did not answer in time; not saving the selection");
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-        }
-    }
+            .filter(|text| !text.is_empty()),
+    )
 }
 
 /// Puts `text` on PRIMARY.
 pub fn write(text: &str) -> Result<(), String> {
     if use_wl_clipboard() {
-        // Stdio::null: wl-copy forks a server that would keep piped fds open.
-        let status = Command::new("wl-copy")
-            .args(["--primary", "--"])
-            .arg(text)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map_err(|e| format!("Failed to execute wl-copy: {e}"))?;
-        return if status.success() {
-            Ok(())
-        } else {
-            Err(
-                "wl-copy --primary failed (does the compositor support the primary selection?)"
-                    .into(),
-            )
-        };
+        let mut command = Command::new("wl-copy");
+        command.args(["--primary", "--type", "text/plain;charset=utf-8"]);
+        return transfer::write_text(command, text)
+            .map_err(|e| format!("Failed to write the primary selection: {e}"));
     }
     with_arboard(|c| c.set().clipboard(LinuxClipboardKind::Primary).text(text))
 }

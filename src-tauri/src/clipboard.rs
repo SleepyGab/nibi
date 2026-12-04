@@ -94,7 +94,7 @@ fn paste_via_clipboard(
     // reads PRIMARY, and writing it replaces the user's highlighted text.
     #[cfg(target_os = "linux")]
     let saved_primary = if *paste_method == PasteMethod::ShiftInsert {
-        let saved = crate::primary_selection::read();
+        let saved = crate::primary_selection::read()?;
         match crate::primary_selection::write(text) {
             Ok(()) => Some(saved),
             Err(e) => {

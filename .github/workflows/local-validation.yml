@@ -33,6 +33,10 @@ jobs:
           bun run upstream:test
           bun run check:local
           python3 scripts/test_macos_signing.py
+      - name: Test Wayland selection transfers on Linux
+        run: |
+          rustc --edition=2021 --test src-tauri/src/primary_selection/transfer.rs -o "$RUNNER_TEMP/selection-tests"
+          "$RUNNER_TEMP/selection-tests"
       - run: bun run lint
       - run: bun run build
       - run: bunx playwright install --with-deps chromium
