@@ -288,26 +288,72 @@ fn correct_mandarin_terms(text: &str, words: &[String]) -> String {
     result
 }
 
+/// Whether `text` is the custom words read back instead of a transcript. A
+/// model that takes them as a prompt can answer audio with no speech in it by
+/// repeating the list, or the end of it, in order.
+fn echoes_vocabulary(text: &str, vocabulary: &[String]) -> bool {
+    let words = |s: &str| -> Vec<String> {
+        s.split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .map(str::to_lowercase)
+            .collect()
+    };
+    let said = words(text);
+    // Walk the text once, finding the custom words in the order of the list.
+    let (mut at, mut found, mut covered) = (0, 0, 0);
+    for term in vocabulary.iter().map(|term| words(term)) {
+        if term.is_empty() {
+            continue;
+        }
+        if let Some(offset) = said[at..].windows(term.len()).position(|w| w == term) {
+            at += offset + term.len();
+            found += 1;
+            covered += term.len();
+        }
+    }
+    // A sentence that uses a few custom words is speech. Three or more of
+    // them in list order, with next to nothing else, is the list.
+    found >= 3 && covered * 4 >= said.len() * 3
+}
+
 /// Keep spelling explanations and a complete fallback while letting either
 /// the upstream worker or a local evaluation session perform inference.
 pub(crate) fn decode<T, E>(
     words: &[String],
     protect_spelling: bool,
     mut run: impl FnMut(&[String]) -> Result<T, E>,
-    text: impl Fn(&T) -> &str,
+    text: impl Fn(&mut T) -> &mut String,
     cancelled: impl Fn(&E) -> bool,
 ) -> Result<T, E> {
+    // Only a pass that actually received hints can echo them. Clearing the
+    // hinted text here also lets Qwen retain its complete unprompted result.
+    let mut transcribe = |hints: &[String]| {
+        let mut transcript = run(hints)?;
+        let output = text(&mut transcript);
+        if !hints.is_empty() && echoes_vocabulary(output, hints) {
+            log::info!("Dropping a transcript that repeats the vocabulary prompt");
+            output.clear();
+        }
+        Ok(transcript)
+    };
     if !protect_spelling || words.is_empty() {
-        return run(words);
+        return transcribe(words);
     }
-    let baseline = run(&[])?;
-    if text(&baseline).trim().is_empty() || has_spelling_cue(text(&baseline)) {
+    let mut baseline = transcribe(&[])?;
+    let baseline_text = text(&mut baseline);
+    if baseline_text.trim().is_empty() || has_spelling_cue(baseline_text) {
         return Ok(baseline);
     }
-    match run(words) {
-        Ok(result) if !text(&result).trim().is_empty() => Ok(result),
+    match transcribe(words) {
+        Ok(mut result) => {
+            if text(&mut result).trim().is_empty() {
+                Ok(baseline)
+            } else {
+                Ok(result)
+            }
+        }
         Err(error) if cancelled(&error) => Err(error),
-        _ => {
+        Err(_) => {
             log::warn!("Local vocabulary pass unavailable; retaining unprompted transcription");
             Ok(baseline)
         }
@@ -317,6 +363,66 @@ pub(crate) fn decode<T, E>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn custom_words_read_back_are_not_a_transcript() {
+        let words = [
+            "Handy",
+            "Qwen",
+            "VRAM",
+            "Claude",
+            "Opus",
+            "Codex",
+            "GPT-6.1 Sol",
+        ]
+        .map(String::from);
+
+        // The shapes Qwen3-ASR returned for recordings of room noise (#2498).
+        for echo in [
+            "Handy Qwen VRAM Claude Opus Codex GPT-6.1 Sol.",
+            "手 Handy Qwen VRAM Claude Opus Codex GPT-6.1 Sol.",
+            // Only the end of the list, as with a long one.
+            "Claude Opus Codex GPT-6.1 Sol",
+            // With a word of its own in front.
+            "Ich bin ein Handy Qwen VRAM Claude Opus Codex GPT-6.1 Sol",
+        ] {
+            assert!(echoes_vocabulary(echo, &words), "{echo}");
+        }
+
+        for speech in [
+            "",
+            "Okay.",
+            "I asked Claude to compare Opus and Codex on my Handy fork.",
+            // Too few of them to tell from someone saying them.
+            "Claude Opus",
+            "GPT-6.1 Sol",
+            // Not the order of the list.
+            "Codex, Opus, Claude",
+        ] {
+            assert!(!echoes_vocabulary(speech, &words), "{speech}");
+        }
+        assert!(!echoes_vocabulary("Handy Qwen VRAM", &[]));
+    }
+
+    #[test]
+    fn vocabulary_echo_filter_applies_only_to_the_hinted_pass() {
+        let words = ["Handy", "Qwen", "VRAM"].map(String::from);
+        let echo = "Handy Qwen VRAM";
+        for (protect_spelling, baseline, expected) in [
+            (true, "Keep this speech.", "Keep this speech."),
+            (true, echo, echo),
+            (false, "", ""),
+        ] {
+            let result: Result<String, ()> = decode(
+                &words,
+                protect_spelling,
+                |hints| Ok(if hints.is_empty() { baseline } else { echo }.into()),
+                |text| text,
+                |_| false,
+            );
+            assert_eq!(result.unwrap(), expected);
+        }
+    }
 
     #[test]
     fn worker_vocabulary_preserves_spelling_and_propagates_cancellation() {
@@ -331,7 +437,7 @@ mod tests {
                     assert!(vocabulary.is_empty());
                     Ok(baseline.to_string())
                 },
-                String::as_str,
+                |text| text,
                 |error| *error == "cancelled",
             );
             assert_eq!(result.unwrap(), baseline);
@@ -348,7 +454,7 @@ mod tests {
                     calls.push(vocabulary.to_vec());
                     outcomes.remove(0)
                 },
-                String::as_str,
+                |text| text,
                 |error| *error == "cancelled",
             );
             assert_eq!(calls, vec![vec![], words.clone()]);
@@ -375,7 +481,7 @@ mod tests {
                 assert_eq!(vocabulary, words);
                 Ok("NovaLoom".to_string())
             },
-            String::as_str,
+            |text| text,
             |_| false,
         );
         assert_eq!(result.unwrap(), "NovaLoom");

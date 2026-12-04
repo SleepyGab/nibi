@@ -11,10 +11,9 @@ Handy provides the local dictation engine, model manager, shortcuts and core UI;
 nibi adds vocabulary tools, explicit correction memory and optional text polishing,
 with its own name and artwork. It is not an official Handy release or an endorsed
 project. The [upstream baseline](.github/upstream-sync.json) records the currently
-integrated official release. The current source integrates **Handy v0.10.0**;
-existing preview downloads below do not include this migration. See the
-[migration report](docs/HANDY_V0.10.0_MIGRATION.md) for retained features,
-changed model support and validation scope.
+integrated official release. The current source integrates **Handy v0.10.2**.
+The preview downloads below predate this update. The [v0.10.0 migration report](docs/HANDY_V0.10.0_MIGRATION.md)
+describes the earlier changes to model support and fork features.
 
 ## Features
 

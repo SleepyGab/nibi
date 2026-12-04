@@ -145,6 +145,47 @@ class MergeTests(unittest.TestCase):
                 self.root, argparse.Namespace(tag=None, prepare=True, publish=publish)
             )
 
+    def test_manifest_versions_preserve_upstream_edits_and_report_other_conflicts(self):
+        def manifests(version, product, dependency):
+            for path, section in [
+                ("src-tauri/Cargo.toml", "[package]"),
+                ("src-tauri/Cargo.lock", "[[package]]"),
+            ]:
+                self.write(path, f'{section}\nname = "handy"\nversion = "{version}"\n')
+            for path in ["package.json", "src-tauri/tauri.conf.json"]:
+                self.write(path, json.dumps({
+                    "productName": product, "version": version, "dependency": dependency,
+                }, indent=2) + "\n")
+
+        self.git("switch", "upstream-fixture")
+        manifests("0.9.8", "Handy", "old")
+        self.commit("upstream manifests")
+        self.git("switch", sync.BASE_BRANCH)
+        self.git("merge", "--no-edit", "upstream-fixture")
+        manifests("0.0.3-preview.1", "nibi", "old")
+        self.commit("fork versions and branding")
+        self.git("switch", "upstream-fixture")
+        manifests("0.10.0", "Handy", "new")
+        self.commit("upstream version and dependency update")
+        upstream = self.git("rev-parse", "HEAD")
+        self.git("switch", sync.BASE_BRANCH)
+        with patch.object(sync, "check_local_fork", return_value=[]):
+            prepared = self.prepare(upstream)
+        self.assertEqual(prepared["status"], "ready")
+        for path in ["package.json", "src-tauri/tauri.conf.json"]:
+            manifest = json.loads(self.git("show", f"{prepared['commit']}:{path}"))
+            self.assertEqual(manifest, {
+                "productName": "nibi", "version": "0.0.3-preview.1", "dependency": "new",
+            })
+        for path in ["src-tauri/Cargo.toml", "src-tauri/Cargo.lock"]:
+            self.assertIn('version = "0.0.3-preview.1"', self.git("show", f"{prepared['commit']}:{path}"))
+
+        manifests("0.0.3-preview.1", "nibi", "locally-patched")
+        self.commit("incompatible downstream dependency")
+        result = self.prepare(upstream)
+        self.assertEqual(result["status"], "conflict")
+        self.assertEqual(result["conflicts"], ["package.json", "src-tauri/tauri.conf.json"])
+
     def test_existing_branch_is_reused_and_manual_edits_survive(self):
         upstream = self.release()
         with patch.object(sync, "check_local_fork", return_value=[]):

@@ -65,6 +65,7 @@ git push -u origin codex/upstream-vX.Y.Z
 
 自动合并普通业务代码，保留双方不冲突的改动。同一段代码冲突时不使用
 `-X ours`、`-X theirs` 或全量覆盖解决。
+如果清单发生冲突，脚本会保留 nibi 的应用版本号，再对其余内容执行三方合并。依赖或其他字段仍有冲突时，任务会列出对应文件。
 
 以下属于 fork 自己维护的文件，会保持本地版本：独立应用配置、README、AGENTS.md、本地维护说明、
 同步工具和正在运行的 CI 工作流。官方 README 更新到 `README.upstream.md`；官方工作流
