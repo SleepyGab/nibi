@@ -110,6 +110,51 @@ def preserve_fork_files(root: Path, base: str, upstream: str) -> None:
     git(root, "add", "-A", "--", ".github/upstream-workflows", "README.upstream.md")
 
 
+def reconcile_app_versions(root: Path, previous: str, release: str) -> None:
+    """Re-merge conflicted manifests with only Handy's app version bump removed."""
+    json_version = r'^  "version": "([^"\n]+)",?$'
+    cargo_version = r'^\[package\]\nname = "handy"\nversion = "([^"\n]+)"$'
+    lock_version = r'^\[\[package\]\]\nname = "handy"\nversion = "([^"\n]+)"$'
+    manifests = {
+        "package.json": json_version,
+        "src-tauri/tauri.conf.json": json_version,
+        "src-tauri/Cargo.toml": cargo_version,
+        "src-tauri/Cargo.lock": lock_version,
+    }
+    for path, pattern in manifests.items():
+        stages = git(root, "ls-files", "--unmerged", "--", path).splitlines()
+        # Leave additions, deletions, renames, and mode conflicts for review.
+        if len(stages) != 3 or any(not line.startswith("100644 ") for line in stages):
+            continue
+        ancestor, ours, theirs = [
+            run("git", "show", f":{stage}:{path}", cwd=root).stdout
+            for stage in (1, 2, 3)
+        ]
+        versions = [
+            list(re.finditer(pattern, content, re.M))
+            for content in (ancestor, ours, theirs)
+        ]
+        if any(len(matches) != 1 for matches in versions):
+            continue
+        old, fork, new = (matches[0] for matches in versions)
+        if (old[1], new[1]) != (previous.removeprefix("v"), release.removeprefix("v")):
+            continue
+        # Make the app version common context so adjacent dependency and branding
+        # edits still take part in the ordinary three-way merge.
+        ancestor = ancestor[:old.start(1)] + fork[1] + ancestor[old.end(1):]
+        theirs = theirs[:new.start(1)] + fork[1] + theirs[new.end(1):]
+        with tempfile.TemporaryDirectory() as directory:
+            files = [Path(directory) / name for name in ("ours", "ancestor", "theirs")]
+            for file, content in zip(files, (ours, ancestor, theirs)):
+                file.write_text(content)
+            merged = subprocess.run(
+                ["git", "merge-file", "-p", *files], cwd=root, capture_output=True
+            )
+        if merged.returncode == 0:
+            (root / path).write_bytes(merged.stdout)
+            git(root, "add", "--", path)
+
+
 def prepare(
     root: Path, state: dict, tag: str, upstream: str, branch: str, publish: bool
 ) -> dict:
@@ -140,6 +185,7 @@ def prepare(
                 ok=(0, 1),
             )
             preserve_fork_files(worktree, base, upstream)
+            reconcile_app_versions(worktree, state["release"], tag)
             conflicts = git(
                 worktree, "diff", "--name-only", "--diff-filter=U"
             ).splitlines()

@@ -33,6 +33,10 @@ jobs:
           bun run upstream:test
           bun run check:local
           python3 scripts/test_macos_signing.py
+      - name: Test Wayland selection transfers on Linux
+        run: |
+          rustc --edition=2021 --test src-tauri/src/primary_selection/transfer.rs -o "$RUNNER_TEMP/selection-tests"
+          "$RUNNER_TEMP/selection-tests"
       - run: bun run lint
       - run: bun run build
       - run: bunx playwright install --with-deps chromium
@@ -47,7 +51,7 @@ jobs:
           retention-days: 14
 
   native:
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 60
     env:
       CMAKE_POLICY_VERSION_MINIMUM: "3.5"

@@ -72,7 +72,7 @@ def check(root: Path) -> list[str]:
         '"thinking": {"type": "disabled"}',
         'disabled_and_legacy_settings_never_opt_in',
     )
-    contains("src-tauri/Cargo.toml", 'transcribe-cpp = { version = "0.4.0"')
+    contains("src-tauri/Cargo.toml", 'transcribe-cpp = { version = "0.4.2"')
     contains("src-tauri/src/managers/transcription.rs", "crate::vocabulary::decode(", "crate::vocabulary::bounded_words(custom_words)")
     contains("src-tauri/src/vocabulary.rs", "has_spelling_cue", "cancelled(&error)")
     contains("src/corrections/Corrections.tsx", "<Vocabulary />")

@@ -68,7 +68,7 @@ fn main() -> anyhow::Result<()> {
                     options.vocabulary = vocabulary.to_vec();
                     session.run(&audio, &options)
                 },
-                |transcript| transcript.text.as_str(),
+                |transcript| &mut transcript.text,
                 |error| matches!(error, transcribe_cpp::Error::Aborted { .. }),
             );
             let row = match result {
