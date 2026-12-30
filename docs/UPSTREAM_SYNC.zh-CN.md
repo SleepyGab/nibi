@@ -67,6 +67,10 @@ git push -u origin codex/upstream-vX.Y.Z
 `-X ours`、`-X theirs` 或全量覆盖解决。
 如果清单发生冲突，脚本会保留 nibi 的应用版本号，再对其余内容执行三方合并。依赖或其他字段仍有冲突时，任务会列出对应文件。
 
+对上游修改的现有 `translation.json`，脚本按嵌套键比较共同祖先、nibi 与上游，保留双方独立的增删和修改。
+托盘图标的两条说明和隐藏启动的托盘提示沿用上游文案，并将产品名替换为 nibi。
+同一键存在其他互相冲突的改写、删除与修改冲突或 JSON 键重复时，任务会停下并列出需人工检查的文件。
+
 以下属于 fork 自己维护的文件，会保持本地版本：独立应用配置、README、AGENTS.md、本地维护说明、
 同步工具和正在运行的 CI 工作流。官方 README 更新到 `README.upstream.md`；官方工作流
 更新到 `.github/upstream-workflows/`，不会进入活动目录。自动同步脚本内的 `OWNED`

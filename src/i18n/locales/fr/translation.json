@@ -497,7 +497,8 @@
       },
       "startHidden": {
         "label": "Démarrer masqué",
-        "description": "Lancer dans la barre système sans ouvrir la fenêtre."
+        "description": "Démarrer sans ouvrir la fenêtre.",
+        "needsTray": "Nécessite l'icône de la zone de notification. Sans elle, fermer la fenêtre quitte nibi."
       },
       "autostart": {
         "label": "Lancer au démarrage",
@@ -505,7 +506,8 @@
       },
       "showTrayIcon": {
         "label": "Afficher l'icône de la barre",
-        "description": "Afficher l'icône de nibi dans la barre système."
+        "description": "Afficher l'icône de nibi dans la zone de notification. Si elle est désactivée, fermer la fenêtre quitte nibi.",
+        "descriptionMacos": "Afficher l'icône de nibi dans la barre des menus. Si elle est désactivée, nibi reste dans le Dock."
       },
       "overlay": {
         "style": {
