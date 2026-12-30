@@ -497,7 +497,8 @@
       },
       "startHidden": {
         "label": "Iniciar oculto",
-        "description": "Lanzar en la bandeja del sistema sin abrir la ventana."
+        "description": "Iniciar sin abrir la ventana.",
+        "needsTray": "Requiere el icono de la bandeja del sistema. Sin él, cerrar la ventana sale de nibi."
       },
       "autostart": {
         "label": "Iniciar al arranque",
@@ -505,7 +506,8 @@
       },
       "showTrayIcon": {
         "label": "Mostrar icono de bandeja",
-        "description": "Mostrar el icono de nibi en la bandeja del sistema."
+        "description": "Mostrar el icono de nibi en la bandeja del sistema. Si está desactivado, cerrar la ventana sale de nibi.",
+        "descriptionMacos": "Mostrar el icono de nibi en la barra de menús. Si está desactivado, nibi se queda en el Dock."
       },
       "overlay": {
         "style": {

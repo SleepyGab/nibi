@@ -93,7 +93,7 @@ Handy includes an advanced debug mode for development and troubleshooting. Acces
 
 Handy supports command-line flags for controlling a running instance and customizing startup behavior. These work on all platforms (macOS, Windows, Linux). Largely this is a beta feature.
 
-**Remote control flags** (sent to an already-running instance via the single-instance plugin):
+**Remote control flags** (sent to an already-running instance via the single-instance plugin; if Handy isn't running, the toggle flags start it and begin recording):
 
 ```bash
 handy --toggle-transcription    # Toggle recording on/off
@@ -115,6 +115,8 @@ Flags can be combined for autostart scenarios:
 ```bash
 handy --start-hidden --no-tray
 ```
+
+This runs Handy with no window and no tray icon; control it with your shortcut or `--toggle-transcription`, and launch Handy again to open its window. Without a tray icon, closing the window quits Handy on Windows and Linux (on macOS it stays in the Dock).
 
 > **macOS tip:** When Handy is installed as an app bundle, invoke the binary directly:
 >

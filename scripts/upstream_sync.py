@@ -155,6 +155,106 @@ def reconcile_app_versions(root: Path, previous: str, release: str) -> None:
             git(root, "add", "--", path)
 
 
+MISSING = object()
+TRAY_COPY = {
+    ("settings", "advanced", "showTrayIcon", "description"),
+    ("settings", "advanced", "showTrayIcon", "descriptionMacos"),
+    ("settings", "advanced", "startHidden", "needsTray"),
+}
+
+
+def translation_object(pairs: list[tuple[str, object]]) -> dict:
+    """Reject duplicate keys and non-string leaves instead of losing data."""
+    result = {}
+    for key, value in pairs:
+        if key in result or not isinstance(value, (dict, str)):
+            raise ValueError(f"Invalid translation at {key!r}")
+        result[key] = value
+    return result
+
+
+def nibi_copy(value: str) -> str:
+    # Korean attaches the subject particle directly to the product name.
+    return re.sub(r"\bHandy(?=\b|가\b)", "nibi", value)
+
+
+def merge_translation(base, fork, upstream, path: tuple[str, ...] = ()):
+    """Three-way merge by key. A deleted key differs from an empty string."""
+    if upstream == base or fork == upstream:
+        return fork
+    if base is MISSING and fork is MISSING and isinstance(upstream, dict):
+        fork = {}
+    if isinstance(fork, dict) and isinstance(upstream, dict) and (
+        isinstance(base, dict) or base is MISSING
+    ):
+        ancestor = {} if base is MISSING else base
+        merged = {}
+        for key in dict.fromkeys([*fork, *upstream]):
+            value = merge_translation(
+                ancestor.get(key, MISSING),
+                fork.get(key, MISSING),
+                upstream.get(key, MISSING),
+                (*path, key),
+            )
+            if value is not MISSING:
+                merged[key] = value
+        return merged
+    if path in TRAY_COPY and isinstance(upstream, str):
+        branded = nibi_copy(upstream)
+        if fork == base or (
+            isinstance(base, str) and fork == nibi_copy(base) and branded != upstream
+        ):
+            return branded
+    if fork == base:
+        return upstream
+    raise ValueError(f"Competing edits to {path!r}")
+
+
+def reconcile_translations(root: Path, fork: str, upstream: str) -> list[str]:
+    """Check clean line merges too, since they can duplicate keys or miss branding."""
+    bases = git(root, "merge-base", "--all", fork, upstream).splitlines()
+    if len(bases) != 1:
+        raise RuntimeError("Translation sync requires a unique merge base")
+    base = bases[0]
+    paths = git(
+        root, "diff", "--name-only", "--no-renames", "--diff-filter=M", base,
+        upstream, "--", "src/i18n/locales",
+    ).splitlines()
+    conflicts = []
+    for path in paths:
+        if not re.fullmatch(r"src/i18n/locales/[\w-]+/translation\.json", path):
+            continue
+        revisions = (base, fork, upstream)
+        entries = git(root, "ls-files", "--stage", "--", path).splitlines()
+        if len(entries) not in (1, 3) or any(
+            not entry.startswith("100644 ") for entry in entries
+        ) or any(
+            not git(root, "ls-tree", ref, "--", path).startswith("100644 blob ")
+            for ref in revisions
+        ):
+            conflicts.append(path)
+            continue
+        try:
+            versions = [
+                json.loads(
+                    git(root, "show", f"{ref}:{path}"),
+                    object_pairs_hook=translation_object,
+                )
+                for ref in revisions
+            ]
+            if not all(isinstance(value, dict) for value in versions):
+                raise ValueError("Expected translation objects")
+            merged = merge_translation(*versions)
+        except ValueError:
+            conflicts.append(path)
+            continue
+        (root / path).write_text(
+            json.dumps(merged, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        git(root, "add", "--", path)
+    return conflicts
+
+
 def prepare(
     root: Path, state: dict, tag: str, upstream: str, branch: str, publish: bool
 ) -> dict:
@@ -186,9 +286,11 @@ def prepare(
             )
             preserve_fork_files(worktree, base, upstream)
             reconcile_app_versions(worktree, state["release"], tag)
-            conflicts = git(
+            ambiguous = reconcile_translations(worktree, base, upstream)
+            unmerged = git(
                 worktree, "diff", "--name-only", "--diff-filter=U"
             ).splitlines()
+            conflicts = sorted(set(unmerged + ambiguous))
             if conflicts:
                 return {
                     "status": "conflict",

@@ -48,6 +48,44 @@ class ReleasePolicyTests(unittest.TestCase):
         self.assertIn("- [x] AI was used", body)
 
 
+class TranslationTests(unittest.TestCase):
+    def test_independent_edits_additions_and_deletions(self):
+        self.assertEqual(
+            sync.merge_translation(
+                {"a": "old", "b": "old", "retired": "old", "removed": "old"},
+                {"a": "nibi", "b": "old", "retired": "old", "new": {"fork": ""}},
+                {"a": "old", "b": "new", "removed": "old", "new": {"official": "新"}},
+            ),
+            {"a": "nibi", "b": "new", "new": {"fork": "", "official": "新"}},
+        )
+
+    def test_ambiguous_edits_require_review(self):
+        for values in [
+            ({"a": "old"}, {"a": "fork"}, {"a": "release"}),
+            ({}, {"a": "fork"}, {"a": "release"}),
+            ({"a": "old"}, {}, {"a": "new"}),
+            ({"a": "old"}, {"a": "new"}, {}),
+            ({"a": "old"}, {"a": {}}, {"a": "new"}),
+            ({"a": "Handy"}, {"a": "nibi"}, {"a": "new Handy"}),
+        ]:
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                sync.merge_translation(*values)
+
+    def test_invalid_translation_objects_require_review(self):
+        for document in ['{"a": {"x": "first", "x": "last"}}', '{"a": null}', '{"a": []}']:
+            with self.subTest(document=document), self.assertRaises(ValueError):
+                json.loads(document, object_pairs_hook=sync.translation_object)
+
+    def test_reviewed_brand_change_is_exact_and_preserves_local_wording(self):
+        path = ("settings", "advanced", "showTrayIcon", "description")
+        self.assertEqual(
+            sync.merge_translation("Handy", "nibi", "Handy가 Dock에 HandyTools", path),
+            "nibi가 Dock에 HandyTools",
+        )
+        with self.assertRaises(ValueError):
+            sync.merge_translation("Handy", "Launch nibi silently", "Show Handy", path)
+
+
 class MergeTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
@@ -185,6 +223,43 @@ class MergeTests(unittest.TestCase):
         result = self.prepare(upstream)
         self.assertEqual(result["status"], "conflict")
         self.assertEqual(result["conflicts"], ["package.json", "src-tauri/tauri.conf.json"])
+
+    def test_translation_merge_handles_clean_and_conflicting_locales(self):
+        def copy(tray, **extra):
+            return json.dumps({"settings": {"advanced": {
+                "showTrayIcon": {"description": tray}, **extra,
+            }}}, ensure_ascii=False) + "\n"
+
+        en = "src/i18n/locales/en/translation.json"
+        zh = "src/i18n/locales/zh-TW/translation.json"
+        self.git("switch", "upstream-fixture")
+        for path in (en, zh):
+            self.write(path, copy("Display Handy"))
+        self.commit("official translations")
+        self.git("switch", sync.BASE_BRANCH)
+        self.git("merge", "--no-edit", "upstream-fixture")
+        self.write(en, copy("Display nibi", vocabulary="Keep this"))
+        self.commit("fork branding and dictionary")
+        self.git("switch", "upstream-fixture")
+        for path in (en, zh):
+            self.write(path, copy("Close Handy", startHidden={"needsTray": "Show Handy"}))
+        self.commit("upstream tray changes")
+        upstream = self.git("rev-parse", "HEAD")
+        self.git("switch", sync.BASE_BRANCH)
+        with patch.object(sync, "check_local_fork", return_value=[]):
+            result = self.prepare(upstream)
+        self.assertEqual(result["status"], "ready")
+        for path in (en, zh):
+            actual = json.loads(self.git("show", f"{result['commit']}:{path}"))
+            extra = {"vocabulary": "Keep this"} if path == en else {}
+            expected = copy("Close nibi", startHidden={"needsTray": "Show nibi"}, **extra)
+            self.assertEqual(actual, json.loads(expected))
+
+        self.write(en, copy("Custom nibi instructions"))
+        self.commit("locally rewritten tray description")
+        failed = self.prepare(upstream)
+        self.assertEqual(failed["status"], "conflict")
+        self.assertEqual(failed["conflicts"], [en])
 
     def test_existing_branch_is_reused_and_manual_edits_survive(self):
         upstream = self.release()

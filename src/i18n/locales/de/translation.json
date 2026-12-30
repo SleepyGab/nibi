@@ -497,7 +497,8 @@
       },
       "startHidden": {
         "label": "Versteckt starten",
-        "description": "In den Systembereich starten, ohne das Fenster zu öffnen."
+        "description": "Starten, ohne das Fenster zu öffnen.",
+        "needsTray": "Erfordert das Symbol im Systembereich. Ohne das Symbol wird nibi beim Schließen des Fensters beendet."
       },
       "autostart": {
         "label": "Beim Start ausführen",
@@ -505,7 +506,8 @@
       },
       "showTrayIcon": {
         "label": "Taskleistensymbol anzeigen",
-        "description": "Das nibi-Symbol in der Taskleiste anzeigen."
+        "description": "nibi-Symbol im Systembereich anzeigen. Wenn es aus ist, wird nibi beim Schließen des Fensters beendet.",
+        "descriptionMacos": "nibi-Symbol in der Menüleiste anzeigen. Wenn es aus ist, bleibt nibi im Dock."
       },
       "overlay": {
         "style": {

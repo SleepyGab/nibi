@@ -497,7 +497,8 @@
       },
       "startHidden": {
         "label": "Start skjult",
-        "description": "Vis på meddelelsesområdet uden at åbne vinduet."
+        "description": "Start uden at åbne vinduet.",
+        "needsTray": "Kræver ikonet i systembakken. Uden det afslutter nibi, når vinduet lukkes."
       },
       "autostart": {
         "label": "Start ved opstart",
@@ -505,7 +506,8 @@
       },
       "showTrayIcon": {
         "label": "Vis proceslinjeikon",
-        "description": "Vis nibi-ikonet i meddelelsesområdet."
+        "description": "Vis nibi-ikonet i systembakken. Når det er slået fra, afslutter nibi, når vinduet lukkes.",
+        "descriptionMacos": "Vis nibi-ikonet i menulinjen. Når det er slået fra, bliver nibi i Dock."
       },
       "overlay": {
         "style": {

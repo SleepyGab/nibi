@@ -497,7 +497,8 @@
       },
       "startHidden": {
         "label": "Uruchom ukryty",
-        "description": "Uruchom w zasobniku systemowym bez otwierania okna."
+        "description": "Uruchom bez otwierania okna.",
+        "needsTray": "Wymaga ikony w zasobniku systemowym. Bez niej zamknięcie okna zamyka nibi."
       },
       "autostart": {
         "label": "Uruchamiaj przy starcie",
@@ -505,7 +506,8 @@
       },
       "showTrayIcon": {
         "label": "Pokaż ikonę w zasobniku",
-        "description": "Wyświetlaj ikonę nibi w zasobniku systemowym."
+        "description": "Pokaż ikonę nibi w zasobniku systemowym. Gdy jest wyłączona, zamknięcie okna zamyka nibi.",
+        "descriptionMacos": "Pokaż ikonę nibi na pasku menu. Gdy jest wyłączona, nibi pozostaje w Docku."
       },
       "overlay": {
         "style": {
